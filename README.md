@@ -9,7 +9,7 @@
 [![Java](https://img.shields.io/badge/Java-17-orange.svg)](https://adoptium.net/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0.4-green.svg)](https://spring.io/projects/spring-boot)
 [![AgentScope](https://img.shields.io/badge/AgentScope-1.0.12-blue.svg)](https://github.com/agentscope-ai/agentscope-java)
-[![Coverage](https://img.shields.io/badge/coverage-95%25-brightgreen.svg)](#测试与代码质量)
+[![Coverage](https://img.shields.io/badge/coverage-86%25-brightgreen.svg)](#测试与代码质量)
 [![Local LLM](https://img.shields.io/badge/backend-DashScope%20%7C%20self--hosted-purple)](#本地模型后端)
 
 ## 效果演示
@@ -56,7 +56,7 @@
 - **Token / 延迟 / 工具指标** —— 用 AgentScope Tracer 采集真实 usage，Prometheus 暴露 `agent_model_*`、`agent_tokens_total`、`agent_tool_*`
 - **只读 MCP Server** —— `/mcp`（Streamable HTTP）把查书、查库存、语义推荐暴露给 Claude Desktop / Cursor；刻意不暴露借还书，外部客户端改不了馆藏状态
 - **并发写护栏** —— 借书/还书在 `TransactionTemplate` + `SELECT ... FOR UPDATE` 下执行，同一本书并发借阅只有一个成功
-- **工程化** —— CI（编译 / Checkstyle / 测试 / 覆盖率门禁 / 镜像构建）、夜间真实模型评估、多阶段 Docker、Swagger UI、Actuator、traceId 贯穿日志、95%+ 测试覆盖
+- **工程化** —— CI（编译 / Checkstyle / 测试 / 覆盖率门禁 / 镜像构建）、夜间真实模型评估、多阶段 Docker、Swagger UI、Actuator、traceId 贯穿日志、86%+ 测试覆盖
 
 ## 架构
 
@@ -461,8 +461,8 @@ mvn -Peval test -Dtest=EvalRunnerTest   # 真实模型黄金集评估，需要 D
 
 | 项 | 现状 |
 |------|------|
-| 测试数量 | 116（含 1 个默认跳过的规模基准，`-Dbench=true` 触发） |
-| 行覆盖率 | **95%**（排除 dto / entity / 启动类） |
+| 测试数量 | 133（含 1 个默认跳过的规模基准，`-Dbench=true` 触发） |
+| 行覆盖率 | **86.4%**（排除 dto / entity / 启动类） |
 | 覆盖率门禁 | 行覆盖 < 80% 则构建失败（`mvn verify`） |
 | 代码风格 | Checkstyle 10.26.1，规则集见 `config/checkstyle/checkstyle.xml`，0 违规 |
 
