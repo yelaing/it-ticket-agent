@@ -4,8 +4,10 @@ import com.library.agent.entity.Ticket;
 import com.library.agent.entity.TicketLog;
 import com.library.agent.entity.TicketPriority;
 import com.library.agent.entity.TicketStatus;
+import com.library.agent.event.TicketEventPublisher;
 import com.library.agent.repository.TicketLogRepository;
 import com.library.agent.repository.TicketRepository;
+import com.library.agent.service.TicketQueryCache;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
 import java.time.LocalDate;
@@ -38,13 +40,19 @@ public class TicketTool {
     private final TicketRepository ticketRepository;
     private final TicketLogRepository ticketLogRepository;
     private final TransactionTemplate transactionTemplate;
+    private final TicketQueryCache queryCache;
+    private final TicketEventPublisher eventPublisher;
 
     public TicketTool(TicketRepository ticketRepository,
                       TicketLogRepository ticketLogRepository,
-                      TransactionTemplate transactionTemplate) {
+                      TransactionTemplate transactionTemplate,
+                      TicketQueryCache queryCache,
+                      TicketEventPublisher eventPublisher) {
         this.ticketRepository = ticketRepository;
         this.ticketLogRepository = ticketLogRepository;
         this.transactionTemplate = transactionTemplate;
+        this.queryCache = queryCache;
+        this.eventPublisher = eventPublisher;
     }
 
     // ------------------------------------------------------------------ 查询
@@ -57,6 +65,11 @@ public class TicketTool {
             return "查询失败：" + err;
         }
         String no = ticketNo.trim().toUpperCase();
+        String cached = queryCache.get(no);
+        if (cached != null) {
+            log.info("工具执行 query_ticket: ticketNo={}, cacheHit=true", no);
+            return cached;
+        }
         Optional<Ticket> found = ticketRepository.findByTicketNo(no);
         log.info("工具执行 query_ticket: ticketNo={}, hit={}", no, found.isPresent());
         if (found.isEmpty()) {
@@ -79,7 +92,9 @@ public class TicketTool {
                 sb.append("\n");
             }
         }
-        return sb.toString();
+        String result = sb.toString();
+        queryCache.put(no, result);
+        return result;
     }
 
     @Tool(name = "list_my_tickets", description = "按提交人姓名查询其名下最近的工单列表（最多返回 10 条）")
@@ -182,6 +197,7 @@ public class TicketTool {
         String op = operator.trim();
 
         try {
+            boolean[] changed = {false};
             String result = transactionTemplate.execute(status -> {
                 Ticket t = ticketRepository.findWithLockByTicketNo(no).orElse(null);
                 if (t == null) {
@@ -203,9 +219,11 @@ public class TicketTool {
                 ticketRepository.save(t);
                 ticketLogRepository.save(new TicketLog(t, TicketLog.Action.ESCALATE, op,
                         from.getLabel() + " → " + to.getLabel() + "；原因：" + reason.trim()));
+                changed[0] = true;
                 return String.format("工单 %s 已从「%s」升级到「%s」，响应 SLA 收紧为 %s",
                         no, from.getLabel(), to.getLabel(), humanSla(to));
             });
+            publishChanged(changed[0], no, "ESCALATE", op, reason.trim());
             log.info("工具执行 escalate_ticket: no={}, result={}", no,
                     result == null ? "not-found" : "ok");
             return result == null ? "没有找到工单 " + no : result;
@@ -238,6 +256,7 @@ public class TicketTool {
         String op = operator.trim();
 
         try {
+            boolean[] changed = {false};
             String result = transactionTemplate.execute(status -> {
                 Ticket t = ticketRepository.findWithLockByTicketNo(no).orElse(null);
                 if (t == null) {
@@ -257,8 +276,10 @@ public class TicketTool {
                 ticketRepository.save(t);
                 ticketLogRepository.save(new TicketLog(t, TicketLog.Action.RESOLVE, op,
                         from, TicketStatus.RESOLVED, solution.trim()));
+                changed[0] = true;
                 return "工单 " + no + " 已标记为解决，用户确认后可关闭。处理方案已记入流转记录。";
             });
+            publishChanged(changed[0], no, "RESOLVE", op, solution.trim());
             log.info("工具执行 resolve_ticket: no={}, result={}", no,
                     result == null ? "not-found" : "ok");
             return result == null ? "没有找到工单 " + no : result;
@@ -269,6 +290,16 @@ public class TicketTool {
     }
 
     // ------------------------------------------------------------------ 内部
+
+    /** 事务提交后：清缓存 + 发事件。抽成方法是为了不让主流程的圈复杂度继续涨。 */
+    private void publishChanged(boolean changed, String ticketNo, String action,
+                                String operator, String detail) {
+        if (!changed) {
+            return;
+        }
+        queryCache.evict(ticketNo);
+        eventPublisher.publishStatusChanged(ticketNo, action, operator, detail);
+    }
 
     /**
      * 生成当日流水号 {@code IT-2026-000123}。

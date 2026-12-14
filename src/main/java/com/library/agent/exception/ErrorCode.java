@@ -19,6 +19,9 @@ public enum ErrorCode {
     /** 请求体 Content-Type 不被支持。 */
     UNSUPPORTED_MEDIA_TYPE(41501, HttpStatus.UNSUPPORTED_MEDIA_TYPE),
 
+    /** 请求过于频繁，超过 LLM 调用的令牌桶限流阈值。 */
+    RATE_LIMITED(42901, HttpStatus.TOO_MANY_REQUESTS),
+
     /** Agent 单次调用超过 {@code library.chat.timeout} 上限。 */
     AGENT_TIMEOUT(50401, HttpStatus.GATEWAY_TIMEOUT),
 

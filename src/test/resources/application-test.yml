@@ -21,6 +21,15 @@ library:
   observability:
     # 测试不注册全局 Tracer，避免不同 Spring 上下文之间互相污染
     enabled: false
+  cache:
+    # 测试不连 Redis：工单查询直接走数据库
+    redis-enabled: false
+  ratelimit:
+    # 测试不限流，避免并发用例互相抢令牌
+    enabled: false
+  mq:
+    # 测试不发 MQ 消息
+    enabled: false
 
 agentscope:
   dashscope:

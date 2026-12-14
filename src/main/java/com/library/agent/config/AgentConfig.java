@@ -1,10 +1,12 @@
 package com.library.agent.config;
 
+import com.library.agent.event.TicketEventPublisher;
 import com.library.agent.repository.BookRepository;
 import com.library.agent.repository.BorrowRecordRepository;
 import com.library.agent.repository.TicketLogRepository;
 import com.library.agent.repository.TicketRepository;
 import com.library.agent.service.RecommendationService;
+import com.library.agent.service.TicketQueryCache;
 import com.library.agent.tools.LibraryTool;
 import com.library.agent.tools.TicketTool;
 import io.agentscope.core.formatter.dashscope.DashScopeChatFormatter;
@@ -129,8 +131,11 @@ public class AgentConfig {
     @Bean
     public TicketTool ticketTool(TicketRepository ticketRepository,
                                  TicketLogRepository ticketLogRepository,
-                                 TransactionTemplate transactionTemplate) {
-        return new TicketTool(ticketRepository, ticketLogRepository, transactionTemplate);
+                                 TransactionTemplate transactionTemplate,
+                                 TicketQueryCache ticketQueryCache,
+                                 TicketEventPublisher ticketEventPublisher) {
+        return new TicketTool(ticketRepository, ticketLogRepository, transactionTemplate,
+                ticketQueryCache, ticketEventPublisher);
     }
 
     @Bean

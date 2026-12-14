@@ -32,18 +32,19 @@ class AgentConfigTest {
     private AgentSessionManager sessionManager;
 
     @Test
-    @DisplayName("五个图书工具全部注册到 Toolkit")
-    void toolkit_shouldRegisterAllFiveLibraryTools() {
+    @DisplayName("五个图书工具 + 五个工单工具全部注册到 Toolkit")
+    void toolkit_shouldRegisterAllTenTools() {
         Set<String> toolNames = toolkit.getToolNames();
 
-        assertEquals(Set.of("recommend_book", "search_book", "query_stock", "borrow_book", "return_book"),
-                toolNames, "工具集应恰好包含这五个，多一个或少一个都说明装配被改动了");
+        assertEquals(Set.of("recommend_book", "search_book", "query_stock", "borrow_book", "return_book",
+                        "query_ticket", "list_my_tickets", "create_ticket", "escalate_ticket", "resolve_ticket"),
+                toolNames, "工具集应恰好包含这十个，多一个或少一个都说明装配被改动了");
     }
 
     @Test
     @DisplayName("每个工具都生成了可供 LLM 调用的 schema")
     void eachTool_shouldExposeCallableSchema() {
-        assertEquals(5, toolkit.getToolSchemas().size());
+        assertEquals(10, toolkit.getToolSchemas().size());
     }
 
     @Test
@@ -58,7 +59,7 @@ class AgentConfigTest {
         assertSame(first.gate(), again.gate(), "同一会话必须共用一把闸门，否则串行化不生效");
         assertNotSame(first.gate(), other.gate(), "不同会话不能共用闸门，否则会互相阻塞");
         assertEquals(1, first.gate().availablePermits(), "闸门只能有 1 个许可，否则同一会话仍可并发写记忆");
-        assertEquals("图书馆助手", first.agent().getName());
+        assertEquals("服务工单助手", first.agent().getName());
     }
 
     @Test

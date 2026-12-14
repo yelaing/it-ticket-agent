@@ -5,7 +5,9 @@ import com.library.agent.dto.ChatRequest;
 import com.library.agent.dto.ChatResponse;
 import com.library.agent.dto.ErrorResponse;
 import com.library.agent.exception.AgentTimeoutException;
+import com.library.agent.exception.RateLimitExceededException;
 import com.library.agent.service.AgentSessionManager;
+import com.library.agent.service.LlmRateLimiter;
 import io.agentscope.core.chat.completions.streaming.ChatCompletionsStreamingAdapter;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
@@ -46,12 +48,16 @@ public class ChatController {
     private final ChatCompletionsStreamingAdapter streamingAdapter;
     private final ObjectMapper objectMapper;
     private final Duration agentTimeout;
+    private final LlmRateLimiter rateLimiter;
 
-    public ChatController(AgentSessionManager sessions, @Value("${library.chat.timeout:60s}") Duration agentTimeout) {
+    public ChatController(AgentSessionManager sessions,
+                          LlmRateLimiter rateLimiter,
+                          @Value("${library.chat.timeout:60s}") Duration agentTimeout) {
         this.sessions = sessions;
         this.streamingAdapter = new ChatCompletionsStreamingAdapter();
         this.objectMapper = new ObjectMapper();
         this.agentTimeout = agentTimeout;
+        this.rateLimiter = rateLimiter;
     }
 
     @Operation(summary = "对话补全",
@@ -77,6 +83,9 @@ public class ChatController {
         String userContent = extractLastUserMessage(request.getMessages());
         if (userContent.isBlank()) {
             throw new IllegalArgumentException("消息内容不能为空");
+        }
+        if (!rateLimiter.tryAcquire()) {
+            throw new RateLimitExceededException("请求过于频繁，LLM 调用令牌不足，请稍后重试");
         }
         Msg userMsg = Msg.builder()
                 .role(MsgRole.USER)

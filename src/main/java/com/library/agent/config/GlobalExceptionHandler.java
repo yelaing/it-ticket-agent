@@ -3,6 +3,7 @@ package com.library.agent.config;
 import com.library.agent.dto.ErrorResponse;
 import com.library.agent.exception.AgentTimeoutException;
 import com.library.agent.exception.ErrorCode;
+import com.library.agent.exception.RateLimitExceededException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import org.slf4j.Logger;
@@ -28,6 +29,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleBadRequest(IllegalArgumentException e, HttpServletRequest request) {
         log.warn("请求参数错误: {}", e.getMessage());
         return build(ErrorCode.INVALID_REQUEST, e.getMessage(), request);
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ErrorResponse> handleRateLimited(RateLimitExceededException e,
+                                                            HttpServletRequest request) {
+        log.warn("请求被限流: {}", e.getMessage());
+        return build(ErrorCode.RATE_LIMITED, e.getMessage(), request);
     }
 
     @ExceptionHandler(AgentTimeoutException.class)

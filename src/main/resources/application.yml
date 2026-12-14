@@ -17,6 +17,11 @@ spring:
     caffeine:
       # recordStats 是 Micrometer 读取命中率的前提；关闭后只剩 cache.size 一个指标
       spec: maximumSize=500,expireAfterWrite=10m,recordStats
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
 
 management:
   endpoints:
@@ -68,6 +73,22 @@ library:
   mcp:
     # 只读 MCP Server 开关（端点 /mcp）。设置环境变量 MCP_AUTH_TOKEN 后启用 Bearer 鉴权
     enabled: true
+  cache:
+    # 工单查询结果缓存（cache aside）。Redis 不可用时自动降级直查数据库，不影响功能
+    redis-enabled: true
+    ttl: 5m
+  ratelimit:
+    # LLM 调用令牌桶限流：桶容量 20，每秒补 20 个令牌。Redis 不可用时降级为本地令牌桶
+    enabled: true
+    capacity: 20
+    rate-per-second: 20
+  mq:
+    # 工单状态变更事件异步通知（RocketMQ）。默认关闭，需部署 broker 后开启
+    enabled: false
+    name-server: ${ROCKETMQ_NAME_SERVER:127.0.0.1:9876}
+    topic: ticket-status-topic
+    producer-group: ticket-agent-producer
+    consumer-group: ticket-notify-consumer
 
 # 设置该变量后自动切换到硅基流动 BGE 中文向量模型，否则走百炼 DashScope
 siliconflow:

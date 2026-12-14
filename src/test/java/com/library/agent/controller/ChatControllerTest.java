@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.library.agent.service.AgentSessionManager;
+import com.library.agent.service.LlmRateLimiter;
 import io.agentscope.core.ReActAgent;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
@@ -40,6 +41,9 @@ class ChatControllerTest {
     @MockitoBean
     private AgentSessionManager sessions;
 
+    @MockitoBean
+    private LlmRateLimiter rateLimiter;
+
     private final ReActAgent agent = mock(ReActAgent.class);
     private final AgentSessionManager.SessionContext session =
             new AgentSessionManager.SessionContext(agent, new java.util.concurrent.Semaphore(1));
@@ -47,6 +51,7 @@ class ChatControllerTest {
     @BeforeEach
     void setUp() {
         lenient().when(sessions.forSession(any())).thenReturn(session);
+        lenient().when(rateLimiter.tryAcquire()).thenReturn(true);
     }
 
     @Test

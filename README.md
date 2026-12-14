@@ -43,6 +43,7 @@
 - **审计日志只追加、不修改** —— 状态变更、派单、升级、评论各写一条 `ticket_logs`，按 `(ticket_id, created_at)` 复合索引查时间线。一旦某条记录能被改，审计就失去意义
 - **SLA 是「首次响应」不是「处理完成」** —— P0/P1/P2/P3 分别 15 分钟 / 1 小时 / 4 小时 / 24 小时；`markResponded()` 只打一次点，重复调用不覆盖，否则统计会被「刷新」掉。分类到默认优先级由规则决定，**模型只能上调不能下调**——升权容易降权难，和现实流程一致
 - **越权在数据层拦，不靠提示词** —— 升级和解决要校验操作人是不是提交人或当前处理人；已关闭的工单改不了状态。模型越权时拿到的是明确的失败原因，由它组织成自然语言告诉用户，而不是静默改掉
+- **中间件三件套** —— 工单查询 Redis 缓存（cache aside、5 分钟 TTL、写后 evict、Redis 不可用降级直查）；LLM 调用 Redis + Lua 令牌桶限流（多实例共享一把桶，触发返回 429，降级本地令牌桶）；工单状态变更 RocketMQ 异步事件（事务提交后发、消费端 SETNX 幂等、失败重投）
 
 **图书侧（第二套工具，用于对照）**
 
@@ -92,6 +93,7 @@ flowchart TD
     API -.->|"GET /actuator/health"| Actuator["Actuator<br/>db / vectorStore 组件"]
 ```
 > 图中除 `Agent → LLM → Toolkit` 构成 ReAct 循环（推理、调用工具、再推理直至给出回答）外，其余均为单向调用。
+> 可选中间件：Redis 承担工单查询缓存（`ticket:query:*`）与令牌桶限流（`ratelimit:llm`）；RocketMQ 承担工单状态变更事件（`ticket-status-topic`，默认关闭）。
 
 ## 技术选型理由
 
@@ -100,7 +102,9 @@ flowchart TD
 | **AgentScope** 而非 Spring AI / LangChain4j | 原生 Java ReAct 实现，工具注册模型清晰；不引入 Python 侧依赖 |
 | **官方 MCP Java SDK** 而非自写 JSON-RPC | 协议涵盖 initialize、tools/list、tools/call 与会话管理；用官方 SDK 避免手写 Streamable HTTP 分帧与错误处理 |
 | **H2 (dev/test) + MySQL (prod) 双栈** | 本地零依赖即可开发调试（H2 文件库，重启不丢数据），生产走 MySQL 并显式配置连接池 |
-| **Caffeine** 而非 Redis | 向量索引本身就在 JVM 内（`VectorStore` 是内存 Map），缓存与之一致放在进程内；引入 Redis 会带来与单实例架构不匹配的额外基础设施 |
+| **Caffeine + Redis 分开用** | 图书推荐缓存与 JVM 内的向量索引同生命周期，放进程内（Caffeine）；**工单查询缓存放 Redis**（`ticket:query:{no}`，TTL 5 分钟，写后 evict），Redis 不可用时自动降级直查数据库。两者用途不同：一个是进程内数据一致性，一个是跨实例共享且可独立失效 |
+| **Redis + Lua 令牌桶限流** | LLM 调用限流，多实例共享同一把桶（本地限流在水平扩展下会失效）；Lua 脚本把 `HMGET → 计算 → HMSET` 做成一次原子执行，避免并发读-改-写竞态；Redis 不可用时降级为进程内令牌桶，触发时返回 429 |
+| **RocketMQ 异步事件** | 工单升级 / 解决成功后、**事务提交之后**发事件（避免业务回滚消息已发）；消费端用 Redis SETNX 幂等去重（`ticket:evt:{ticketNo}:{action}`，24h），处理失败删键并返回 `RECONSUME_LATER` 重投；`library.mq.enabled` 默认 false，无 broker 的环境也能启动 |
 | **独立 `RecommendationService`** | `LibraryTool` 由 `AgentConfig` 手工 `new` 出来、不是容器管理的 Bean，`@Cacheable` 对它不生效（Spring AOP 只代理 Bean）。把推荐逻辑抽成 `@Service` 后缓存才真正工作，业务逻辑也能绕开 LLM 单测 |
 | **`TransactionTemplate`** 而非 `@Transactional` | 工具类非 Spring Bean，注解式事务同样不生效；编程式事务语义显式、不依赖代理 |
 | **Checkstyle 务实规则集** | 只拦截命名、导入、括号、复杂度等真问题；不强制 Javadoc、放行测试的 given-when-then 下划线命名与紧凑访问器写法 |
@@ -142,6 +146,10 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
 Windows 下也可直接双击 `start.bat`（会自动设置 dev profile 并打开浏览器）。
+
+> **可选中间件**：Redis（默认 `localhost:6379`）用于工单查询缓存与令牌桶限流，启动命令
+> `docker run -d -p 6379:6379 redis:7`。**没有 Redis 也能跑**——缓存自动降级直查数据库，
+> 限流降级为进程内令牌桶。RocketMQ 事件默认关闭（`library.mq.enabled=false`），需要 broker 时再开。
 
 开发模式下 H2 控制台位于 http://localhost:8080/h2-console （JDBC URL `jdbc:h2:file:./data/library`，用户名 `sa`，密码留空）。
 
